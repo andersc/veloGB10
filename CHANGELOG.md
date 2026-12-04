@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.8.2-fork.1 — 2026-12-04 — andersc/veloGB10 fork, on top of upstream v0.8.2
+
+Rebased cleanly onto upstream `sf-stav/veloGB10` `v0.8.2` (`fad9cb8`), combining all 5
+pending upstream PRs (`#58`–`#62`) plus all Copilot review fixes on top of `v0.8.2`:
+
+- **[PR #58](https://github.com/sf-stav/veloGB10/pull/58) — `gpu/decode`: fix `upload_decode_masks` panic on partial batches (`< max_batch`).**
+  Copies only the active-batch prefix into `mask_words_dev` / `mask_flags_dev`, preventing
+  scheduler crashes on non-EXL3 `json_schema` / `json_object` decode when `active_lanes < max_batch`.
+- **[PR #59](https://github.com/sf-stav/veloGB10/pull/59) — EXL3 serve: MTP speculative decode for greedy `json_schema` (`--json-schema-mtp <on|off>`, default `on`).**
+  Per-row schema masking during `mtp_verify` (including `logprobs` via `round_logprobs`),
+  byte-identical to masked plain decode, plus host-only unit tests for `schema_verify_masks`.
+  On GB10 (`Qwen3.8-Flash-Next` EXL3 3.05 bpw vs stock `v0.8.2`): c=1 greedy `json_schema`
+  `35.1 -> 73.7 tok/s` (**2.10x**, 9/9 byte-identical); c=8 `82.7 -> 86.7 tok/s` (**+4.8%**,
+  16/16 byte-identical); `bench_ple --quick` 30/30 byte-identical (incl. top-20 logprobs).
+- **[PR #60](https://github.com/sf-stav/veloGB10/pull/60) — Prefix cache: `--prefix-ring-stride <N>` (default `512`).**
+  Configurable GDN ring checkpoint stride (multiples of 512 up to 8192) preserving Part-B
+  load invariance (including `plen == stride` under `grid_reuse`); up to +90–93% long-prompt
+  prefill speed on NVFP4 models when widened.
+- **[PR #61](https://github.com/sf-stav/veloGB10/pull/61) — `json_schema`: `--json-schema-max-ws <0..=24>` (default `24`).**
+  Caps consecutive structural whitespace bytes allowed by `--json-schema-enforce` (parsed as
+  signed `i64` and clamped to `0..=24`). Setting `0` enforces compact JSON with zero wasted
+  pretty-printing whitespace between tokens while leaving string content untouched.
+- **[PR #62](https://github.com/sf-stav/veloGB10/pull/62) — EXL3 prefill MoE: vectorised TP=1 combine (`--pf-moe-combine2 <on|off>`, default `on`).**
+  Adds `xq_moe_combine_rows_v2_k{10,16}` (320 threads, 16-B vector loads/stores, bitwise-identical
+  to `xq_moe_combine_rows`): 1.10–1.12x faster combine (up to 225 GB/s, 0/868M mismatches on
+  `--probe-exl3-moeglue`, 126/126 byte-identical on live `bench_ple`).
+
+All 2,078 unit and integration tests pass (`cargo test --release --locked --lib --tests`).
+
 ## v0.8.2 — Gemma 4, Ling-3.2-Air, Inkling-2-Small, DSV4.1 native quant, Velo-Fabric TP 2/3/4/6/8, elastic pool, faster loads
 
 A large feature release on top of v0.8.1: three new model families (Gemma 4,
